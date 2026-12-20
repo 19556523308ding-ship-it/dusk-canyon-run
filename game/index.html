@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Dusk Canyon Run — a sunset ring-flight</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1030;
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;color:#fff8ec;
+    -webkit-user-select:none;user-select:none;touch-action:none}
+  #wrap{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;text-align:center;padding:24px;box-sizing:border-box;
+    background:radial-gradient(ellipse at 50% 42%,rgba(20,10,40,.18),rgba(12,6,28,.62) 78%);
+    transition:opacity .35s ease;z-index:5}
+  .overlay.hidden{opacity:0;pointer-events:none}
+  .kicker{letter-spacing:.42em;font-size:12px;font-weight:700;color:#ffd9a0;text-transform:uppercase;
+    text-shadow:0 1px 8px rgba(0,0,0,.6);margin-bottom:10px}
+  h1{margin:0;font-size:clamp(40px,8.5vw,84px);line-height:.98;font-weight:900;letter-spacing:.01em;
+    background:linear-gradient(180deg,#fff3d6 15%,#ffb35c 55%,#ff6e5e 90%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 4px 18px rgba(255,110,70,.35))}
+  .tag{margin:14px 0 4px;font-size:clamp(15px,2.4vw,20px);color:#ffe9c9;text-shadow:0 1px 10px rgba(0,0,0,.7)}
+  .how{margin:18px auto 6px;max-width:640px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+  .chip{background:rgba(24,14,48,.62);border:1px solid rgba(255,205,150,.35);border-radius:999px;
+    padding:7px 14px;font-size:13.5px;color:#ffe9c9;backdrop-filter:blur(3px)}
+  .chip b{color:#ffd166;font-weight:800}
+  .btn{margin-top:22px;appearance:none;border:0;cursor:pointer;border-radius:999px;
+    padding:15px 42px;font-size:19px;font-weight:900;letter-spacing:.06em;color:#3a1602;
+    background:linear-gradient(180deg,#ffe3a3,#ffb35c 55%,#ff8a4c);
+    box-shadow:0 10px 30px rgba(255,138,76,.45),inset 0 1px 0 rgba(255,255,255,.7);
+    transition:transform .12s ease,box-shadow .12s ease}
+  .btn:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 14px 36px rgba(255,138,76,.55),inset 0 1px 0 rgba(255,255,255,.7)}
+  .btn:active{transform:translateY(0) scale(.99)}
+  .btn.ghost{background:rgba(24,14,48,.6);color:#ffe9c9;border:1px solid rgba(255,205,150,.45);
+    box-shadow:none;font-size:15px;padding:11px 28px}
+  .best{margin-top:16px;font-size:14px;color:#ffd9a0;letter-spacing:.14em;text-transform:uppercase}
+  .stats{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:20px}
+  .stat{background:rgba(24,14,48,.62);border:1px solid rgba(255,205,150,.3);border-radius:16px;
+    padding:14px 22px;min-width:104px}
+  .stat .v{font-size:32px;font-weight:900;color:#ffd166;line-height:1}
+  .stat .l{margin-top:6px;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#ffdcb0}
+  #toast{position:absolute;left:50%;top:16%;transform:translate(-50%,0);z-index:4;pointer-events:none;
+    font-size:clamp(22px,4vw,38px);font-weight:900;letter-spacing:.05em;color:#ffe9a8;
+    text-shadow:0 2px 16px rgba(255,120,40,.8),0 1px 4px rgba(0,0,0,.6);opacity:0;transition:opacity .2s}
+  #corner{position:absolute;right:14px;bottom:12px;z-index:6;display:flex;gap:8px}
+  .iconbtn{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,205,150,.45);
+    background:rgba(24,14,48,.6);color:#ffe9c9;font-size:18px;cursor:pointer;line-height:1}
+  .iconbtn:hover{background:rgba(60,32,90,.75)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="toast"></div>
+
+  <div class="overlay" id="ov-title">
+    <div class="kicker">A sunset ring-flight</div>
+    <h1>DUSK CANYON<br>RUN</h1>
+    <p class="tag">Thread the glowing rings down the canyon before the light runs out.<br>
+      Every ring buys you time. The rocks do not forgive.</p>
+    <div class="how">
+      <span class="chip"><b>← → ↑ ↓</b> or <b>W A S D</b> steer</span>
+      <span class="chip"><b>Mouse / touch</b> drag to fly</span>
+      <span class="chip"><b>Shift / Space</b> boost</span>
+      <span class="chip"><b>P</b> pause</span>
+      <span class="chip"><b>M</b> mute</span>
+      <span class="chip"><b>R</b> restart</span>
+    </div>
+    <button class="btn" id="btn-start">✈ &nbsp;TAKE OFF</button>
+    <div class="best" id="title-best"></div>
+  </div>
+
+  <div class="overlay hidden" id="ov-pause">
+    <div class="kicker">Holding pattern</div>
+    <h1 style="font-size:clamp(34px,6vw,58px)">PAUSED</h1>
+    <p class="tag">The canyon waits. So does the sunset.</p>
+    <button class="btn" id="btn-resume">RESUME</button>
+    <button class="btn ghost" id="btn-restart-pause">Restart run</button>
+  </div>
+
+  <div class="overlay hidden" id="ov-end">
+    <div class="kicker" id="end-kicker">Flight over</div>
+    <h1 style="font-size:clamp(34px,6.5vw,62px)" id="end-title">THE LIGHT IS GONE</h1>
+    <p class="tag" id="end-tag"></p>
+    <div class="stats">
+      <div class="stat"><div class="v" id="st-score">0</div><div class="l">Score</div></div>
+      <div class="stat"><div class="v" id="st-rings">0</div><div class="l">Rings</div></div>
+      <div class="stat"><div class="v" id="st-combo">×0</div><div class="l">Best combo</div></div>
+      <div class="stat"><div class="v" id="st-acc">0%</div><div class="l">Accuracy</div></div>
+      <div class="stat"><div class="v" id="st-best">0</div><div class="l">Best ever</div></div>
+    </div>
+    <button class="btn" id="btn-again">FLY AGAIN</button>
+  </div>
+
+  <div id="corner">
+    <button class="iconbtn" id="btn-mute" title="Mute (M)">♪</button>
+    <button class="iconbtn" id="btn-pause" title="Pause (P)">❚❚</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Dusk Canyon Run — an original offline ring-flight.
+   Chase view over a procedural sunset canyon. No assets,
+   no network: every pixel and sound is made here.
+   ============================================================ */
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize); resize();
+
+/* ---------- seeded random (stable screenshots, fair runs) ---------- */
+const params = new URLSearchParams(location.search);
+let seed = parseInt(params.get("seed") || "20261220", 10) || 20261220;
+function rng() { // mulberry32
+  seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ---------- audio: all synthesised, starts on first gesture ---------- */
+const AudioBox = {
+  ctx: null, master: null, engine: null, engineGain: null, muted: false,
+  init() {
+    if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.9;
+      this.master.connect(this.ctx.destination);
+      // engine: two detuned saws through a lowpass, pitch follows speed
+      const o1 = this.ctx.createOscillator(), o2 = this.ctx.createOscillator();
+      o1.type = "sawtooth"; o2.type = "triangle";
+      o1.frequency.value = 62; o2.frequency.value = 93;
+      const f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420;
+      this.engineGain = this.ctx.createGain(); this.engineGain.gain.value = 0;
+      o1.connect(f); o2.connect(f); f.connect(this.engineGain); this.engineGain.connect(this.master);
+      o1.start(); o2.start();
+      this.engine = [o1, o2];
+    } catch (e) { /* silent skies are fine */ }
+  },
+  setEngine(speed01, on) {
+    if (!this.ctx || !this.engine) return;
+    const t = this.ctx.currentTime;
+    const base = 54 + speed01 * 58;
+    this.engine[0].frequency.setTargetAtTime(base, t, 0.12);
+    this.engine[1].frequency.setTargetAtTime(base * 1.5, t, 0.12);
+    this.engineGain.gain.setTargetAtTime(on ? 0.028 + speed01 * 0.03 : 0, t, 0.18);
+  },
+  tone(freq, dur, type, vol, delay, slideTo) {
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime + (delay || 0);
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(vol || 0.12, t0 + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + dur + 0.05);
+  },
+  ring(combo, perfect) {
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7, 1318.5];
+    const n = scale[Math.min(combo, scale.length - 1)];
+    this.tone(n, 0.34, "sine", 0.14);
+    this.tone(n * 2, 0.22, "sine", 0.05, 0.02);
+    if (perfect) { this.tone(n * 1.5, 0.4, "triangle", 0.1, 0.07); this.tone(n * 3, 0.3, "sine", 0.04, 0.1); }
+  },
+  miss() { this.tone(196, 0.28, "triangle", 0.08, 0, 147); },
+  hit() {
+    this.tone(90, 0.4, "sawtooth", 0.16, 0, 42);
+    this.tone(55, 0.5, "sine", 0.2, 0, 30);
+  },
+  click() { this.tone(740, 0.07, "triangle", 0.06); },
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.9;
+    document.getElementById("btn-mute").textContent = this.muted ? "✕" : "♪";
+    return this.muted;
+  }
+};
+
+/* ---------- world state ---------- */
+const S = {
+  mode: "title",           // title | play | pause | end
+  t: 0, dist: 0,
+  px: 0, py: 0.52, vx: 0, vy: 0, bank: 0, pitch: 0,
+  speed: 0,                // world units per second (z speed)
+  score: 0, rings: 0, seen: 0, combo: 0, bestCombo: 0,
+  hull: 3, timeLeft: 75, level: 1, invuln: 0, shake: 0,
+  ringsArr: [], rocks: [], clouds: [], particles: [], floaters: [], trail: [],
+  spawnZ: 0, best: 0, endReason: ""
+};
+try { S.best = parseInt(localStorage.getItem("dusk-canyon-best") || "0", 10) || 0; } catch (e) { S.best = 0; }
+
+const keys = {};
+let pointer = null; // {x,y} in plane-world coords while steering
+
+function resetRun() {
+  S.px = 0; S.py = 0.52; S.vx = 0; S.vy = 0; S.bank = 0; S.pitch = 0;
+  S.score = 0; S.rings = 0; S.seen = 0; S.combo = 0; S.bestCombo = 0;
+  S.hull = 3; S.timeLeft = 75; S.level = 1; S.invuln = 0; S.shake = 0; S.dist = 0;
+  S.ringsArr = []; S.rocks = []; S.particles = []; S.floaters = []; S.trail = [];
+  S.spawnZ = 34;
+  for (let z = 34; z < 150; z += 17) spawnGate(z);
+}
+function spawnGate(z) {
+  const r = Math.max(0.20, 0.30 - (S.level - 1) * 0.012);
+  const last = S.ringsArr[S.ringsArr.length - 1];
+  let x = (rng() * 2 - 1) * 0.78;
+  let y = 0.22 + rng() * 0.62;
+  if (last) { // keep the line flyable: limit how far the next ring jumps
+    x = clamp(x, last.x - 0.95, last.x + 0.95);
+    y = clamp(y, last.y - 0.55, last.y + 0.55);
+  }
+  S.ringsArr.push({ x, y, z, r, spin: rng() * Math.PI * 2, judged: false, flash: 0 });
+  if (rng() < 0.55 + S.level * 0.03) { // a rock spire somewhere off the ring line
+    let rx = (rng() * 2 - 1) * 0.95;
+    if (Math.abs(rx - x) < 0.42) rx = clamp(rx + (rx < x ? -0.55 : 0.55), -1, 1);
+    S.rocks.push({ x: rx, z: z + 6 + rng() * 5, h: 0.28 + rng() * 0.42, w: 0.10 + rng() * 0.07, judged: false, seed: rng() * 10 });
+  }
+}
+function initClouds() {
+  S.clouds = [];
+  for (let i = 0; i < 26; i++)
+    S.clouds.push({ x: (rng() * 2 - 1) * 2.4, y: 0.55 + rng() * 0.75, z: 12 + rng() * 150, s: 0.5 + rng() * 1.1 });
+}
+initClouds(); resetRun();
+
+/* ---------- projection ---------- */
+function horizonY() { return H * 0.44 - (S.py - 0.52) * H * 0.10; }
+function baseY(y) { return H * (0.88 - y * 0.68); }
+function project(x, y, z) {
+  const s = 17 / (z + 17);
+  return {
+    x: W / 2 + (x - S.px * 0.35) * W * 0.34 * s - S.px * W * 0.06 * (1 - s),
+    y: horizonY() + (baseY(y) - horizonY()) * s,
+    s
+  };
+}
+function planeScreen() {
+  return { x: W / 2 + S.px * W * 0.34, y: baseY(S.py) };
+}
+
+/* ---------- flow ---------- */
+const $ = id => document.getElementById(id);
+function show(id) {
+  for (const o of ["ov-title", "ov-pause", "ov-end"]) $(o).classList.toggle("hidden", o !== id);
+  if (!id) for (const o of ["ov-title", "ov-pause", "ov-end"]) $(o).classList.add("hidden");
+}
+function toast(text, ms) {
+  const el = $("toast"); el.textContent = text; el.style.opacity = "1";
+  clearTimeout(toast._h); toast._h = setTimeout(() => el.style.opacity = "0", ms || 1300);
+}
+function startRun() {
+  AudioBox.init(); AudioBox.click();
+  resetRun(); S.mode = "play"; show(null);
+  toast("THREAD THE RINGS!", 1100);
+}
+function pauseRun() {
+  if (S.mode !== "play") return;
+  S.mode = "pause"; show("ov-pause"); AudioBox.setEngine(0, false);
+}
+function resumeRun() {
+  if (S.mode !== "pause") return;
+  AudioBox.init(); S.mode = "play"; show(null);
+}
+function endRun(reason) {
+  S.mode = "end"; S.endReason = reason;
+  AudioBox.setEngine(0, false);
+  if (S.score > S.best) {
+    S.best = S.score;
+    try { localStorage.setItem("dusk-canyon-best", String(S.best)); } catch (e) {}
+  }
+  $("end-kicker").textContent = reason === "crash" ? "The canyon wins this one" : "Flight over";
+  $("end-title").textContent = reason === "crash" ? "DOWN IN THE CANYON" : "THE LIGHT IS GONE";
+  $("end-tag").textContent = S.rings >= 24 ? "A master of the dusk line. The rings bow to you."
+    : S.rings >= 14 ? "Fine flying — the canyon respects a steady hand."
+    : S.rings >= 7 ? "A good run. The next sunset is already loading."
+    : "Every ace started by missing a few rings.";
+  $("st-score").textContent = S.score;
+  $("st-rings").textContent = S.rings;
+  $("st-combo").textContent = "×" + S.bestCombo;
+  $("st-acc").textContent = (S.seen ? Math.round(100 * S.rings / S.seen) : 0) + "%";
+  $("st-best").textContent = S.best;
+  show("ov-end");
+}
+function refreshTitleBest() {
+  $("title-best").textContent = S.best > 0 ? "Best score · " + S.best : "";
+}
+refreshTitleBest();
+
+$("btn-start").addEventListener("click", startRun);
+$("btn-again").addEventListener("click", startRun);
+$("btn-resume").addEventListener("click", resumeRun);
+$("btn-restart-pause").addEventListener("click", startRun);
+$("btn-mute").addEventListener("click", () => { AudioBox.init(); AudioBox.toggleMute(); });
+$("btn-pause").addEventListener("click", () => S.mode === "play" ? pauseRun() : resumeRun());
+
+/* ---------- input ---------- */
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+  keys[k] = true;
+  if (k === "m") { AudioBox.init(); AudioBox.toggleMute(); }
+  if (k === "p" || k === "escape") S.mode === "play" ? pauseRun() : resumeRun();
+  if (k === "r" && S.mode !== "title") startRun();
+  if ((k === "enter" || k === " ") && S.mode === "title") startRun();
+  else if (k === "enter" && S.mode === "end") startRun();
+});
+window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+function pointerToWorld(cx, cy) {
+  return {
+    x: clamp((cx - W / 2) / (W * 0.34), -1, 1),
+    y: clamp((0.88 - cy / H) / 0.68, 0.03, 1)
+  };
+}
+cv.addEventListener("pointerdown", e => { AudioBox.init(); pointer = pointerToWorld(e.clientX, e.clientY); });
+window.addEventListener("pointermove", e => { if (pointer) pointer = pointerToWorld(e.clientX, e.clientY); });
+window.addEventListener("pointerup", () => pointer = null);
+window.addEventListener("pointercancel", () => pointer = null);
+
+/* ---------- simulation ---------- */
+function burst(x, y, n, color, spread) {
+  for (let i = 0; i < n; i++) {
+    const a = rng() * Math.PI * 2, v = (0.3 + rng()) * (spread || 130);
+    S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40,
+      life: 0.7 + rng() * 0.5, age: 0, color, r: 1.5 + rng() * 2.6 });
+  }
+}
+function floater(x, y, text, color) {
+  S.floaters.push({ x, y, text, color: color || "#ffe9a8", age: 0 });
+}
+function damage(why) {
+  if (S.invuln > 0 || S.mode !== "play") return;
+  S.hull--; S.invuln = 1.6; S.shake = 14; S.combo = 0;
+  AudioBox.hit();
+  const p = planeScreen();
+  burst(p.x, p.y, 26, "#ffb35c", 190);
+  floater(p.x, p.y - 60, why, "#ff9d8a");
+  if (S.hull <= 0) { burst(p.x, p.y, 60, "#ff6e5e", 260); endRun("crash"); }
+}
+
+function step(dt) {
+  S.t += dt;
+  const attract = S.mode === "title" || S.mode === "end";
+  const flying = S.mode === "play" || attract;
+  if (!flying) return;
+
+  const boost = (keys["shift"] || keys[" "]) && S.mode === "play";
+  const targetSpeed = attract ? 13 : 15.5 + (S.level - 1) * 1.15 + (boost ? 7 : 0);
+  S.speed = lerp(S.speed || targetSpeed, targetSpeed, 1 - Math.exp(-dt * 1.6));
+  S.dist += S.speed * dt;
+  AudioBox.setEngine(clamp((S.speed - 12) / 16, 0, 1), S.mode === "play");
+
+  /* steering */
+  let ax = 0, ay = 0;
+  if (S.mode === "play") {
+    if (keys["arrowleft"] || keys["a"]) ax -= 1;
+    if (keys["arrowright"] || keys["d"]) ax += 1;
+    if (keys["arrowup"] || keys["w"]) ay += 1;
+    if (keys["arrowdown"] || keys["s"]) ay -= 1;
+    if (pointer) {
+      ax += clamp((pointer.x - S.px) * 3.2, -1.4, 1.4);
+      ay += clamp((pointer.y - S.py) * 3.2, -1.4, 1.4);
+    }
+  } else if (!params.get("shot")) { // gentle autopilot for the title backdrop
+    const next = S.ringsArr.find(r => !r.judged);
+    if (next) {
+      ax = clamp((next.x - S.px) * 1.6, -0.8, 0.8);
+      ay = clamp((next.y - S.py) * 1.6, -0.8, 0.8);
+    }
+  }
+  S.vx = lerp(S.vx, ax * 1.55, 1 - Math.exp(-dt * 5.2));
+  S.vy = lerp(S.vy, ay * 1.05, 1 - Math.exp(-dt * 5.2));
+  S.px = clamp(S.px + S.vx * dt, -1, 1);
+  S.py = clamp(S.py + S.vy * dt, 0.0, 1);
+  S.bank = lerp(S.bank, clamp(-S.vx * 0.62, -1.05, 1.05), 1 - Math.exp(-dt * 6));
+  S.pitch = lerp(S.pitch, clamp(S.vy * 0.35, -0.4, 0.4), 1 - Math.exp(-dt * 6));
+  if (S.invuln > 0) S.invuln -= dt;
+  if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 26);
+
+  /* timer & level */
+  if (S.mode === "play") {
+    S.timeLeft -= dt;
+    if (S.timeLeft <= 0) { S.timeLeft = 0; endRun("time"); return; }
+    if (S.py <= 0.015) { S.py = 0.06; S.vy = Math.abs(S.vy) * 0.5 + 0.35; damage("GROUND SCRAPE!"); }
+  }
+  const newLevel = 1 + Math.floor(S.rings / 6);
+  if (newLevel > S.level && S.mode === "play") {
+    S.level = newLevel; toast("LEVEL " + S.level + " — FASTER!", 1200);
+    AudioBox.tone(660, 0.18, "triangle", 0.1); AudioBox.tone(990, 0.26, "triangle", 0.1, 0.1);
+  }
+
+  /* world scroll */
+  const dz = S.speed * dt;
+  for (const r of S.ringsArr) { r.z -= dz; r.spin += dt * 0.7; if (r.flash > 0) r.flash -= dt * 2; }
+  for (const r of S.rocks) r.z -= dz;
+  for (const c of S.clouds) {
+    c.z -= dz * 0.92;
+    if (c.z < -6) { c.z = 150 + rng() * 20; c.x = (rng() * 2 - 1) * 2.4; c.y = 0.55 + rng() * 0.75; }
+  }
+  S.spawnZ -= dz;
+  while (S.spawnZ < 150) { spawnGate(S.spawnZ + 17); S.spawnZ += 17; }
+
+  /* judging rings as they reach the plane */
+  for (const r of S.ringsArr) {
+    if (!r.judged && r.z <= 0) {
+      r.judged = true;
+      if (S.mode === "play") {
+        S.seen++;
+        const d = Math.hypot(r.x - S.px, (r.y - S.py) * 1.25);
+        const p = planeScreen();
+        if (d < r.r) {
+          const perfect = d < r.r * 0.38;
+          S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo); S.rings++;
+          const pts = (perfect ? 200 : 100) + (S.combo - 1) * 25 + (boost ? 50 : 0);
+          S.score += pts; S.timeLeft = Math.min(99, S.timeLeft + 2.5);
+          r.flash = 1;
+          AudioBox.ring(S.combo - 1, perfect);
+          burst(p.x, p.y, perfect ? 34 : 20, perfect ? "#ffe9a8" : "#8ef2d8", 170);
+          floater(p.x, p.y - 74, (perfect ? "PERFECT +" : "+") + pts, perfect ? "#ffe9a8" : "#b8ffe9");
+          if (S.combo > 0 && S.combo % 5 === 0) toast("COMBO ×" + S.combo + "!", 1000);
+        } else {
+          S.combo = 0; AudioBox.miss();
+          floater(p.x, p.y - 74, "MISSED", "#ffb0a0");
+        }
+      }
+    }
+  }
+  S.ringsArr = S.ringsArr.filter(r => r.z > -9);
+  for (const r of S.rocks) {
+    if (!r.judged && r.z <= 0) {
+      r.judged = true;
+      if (S.mode === "play" && Math.abs(r.x - S.px) < r.w + 0.07 && S.py < r.h) damage("ROCK STRIKE!");
+    }
+  }
+  S.rocks = S.rocks.filter(r => r.z > -9);
+
+  /* particles, floaters, contrail */
+  for (const p of S.particles) {
+    p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 190 * dt; p.vx *= (1 - dt * 1.6);
+  }
+  S.particles = S.particles.filter(p => p.age < p.life);
+  for (const f of S.floaters) { f.age += dt; f.y -= 44 * dt; }
+  S.floaters = S.floaters.filter(f => f.age < 1.15);
+  const pp = planeScreen();
+  S.trail.unshift({ x: pp.x, y: pp.y + 8, age: 0 });
+  for (const tr of S.trail) { tr.age += dt; tr.y += 26 * dt; }
+  while (S.trail.length && S.trail[S.trail.length - 1].age > 0.85) S.trail.pop();
+  if (S.trail.length > 90) S.trail.length = 90;
+}
+
+/* ---------- drawing ---------- */
+function ridge(base, amp, freq, phase, color) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(-4, H + 4);
+  for (let x = -4; x <= W + 8; x += 14) {
+    const y = base
+      - Math.abs(Math.sin(x * freq + phase)) * amp
+      - Math.sin(x * freq * 2.7 + phase * 1.7) * amp * 0.32
+      - Math.sin(x * freq * 6.1 + phase * 3.1) * amp * 0.10;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W + 4, H + 4); ctx.closePath(); ctx.fill();
+}
+function drawSky() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#241245"); g.addColorStop(0.34, "#5b2560");
+  g.addColorStop(0.55, "#b83a5e"); g.addColorStop(0.72, "#f27059");
+  g.addColorStop(0.88, "#ffb35c"); g.addColorStop(1, "#ffd98a");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // early stars up top
+  ctx.fillStyle = "rgba(255,240,210,0.8)";
+  for (let i = 0; i < 70; i++) {
+    const sx = ((i * 173.3) % W), sy = ((i * 97.7) % (H * 0.34));
+    const tw = 0.35 + 0.65 * Math.abs(Math.sin(S.t * 1.4 + i));
+    ctx.globalAlpha = tw * (1 - sy / (H * 0.4));
+    ctx.fillRect(sx, sy, 1.8, 1.8);
+  }
+  ctx.globalAlpha = 1;
+
+  // sun, low and huge, drifting against the bank
+  const sunX = W * 0.5 - S.px * W * 0.05, sunY = horizonY() + H * 0.015, sunR = H * 0.155;
+  const halo = ctx.createRadialGradient(sunX, sunY, sunR * 0.4, sunX, sunY, sunR * 3.4);
+  halo.addColorStop(0, "rgba(255,205,120,0.55)"); halo.addColorStop(1, "rgba(255,150,80,0)");
+  ctx.fillStyle = halo; ctx.fillRect(sunX - sunR * 3.4, sunY - sunR * 3.4, sunR * 6.8, sunR * 6.8);
+  const sg = ctx.createLinearGradient(0, sunY - sunR, 0, sunY + sunR);
+  sg.addColorStop(0, "#fff3c4"); sg.addColorStop(0.6, "#ffd166"); sg.addColorStop(1, "#ff8a4c");
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
+  // retro dusk stripes across the sun's lower half
+  ctx.save(); ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = "rgba(184,58,94,0.35)";
+  for (let i = 0; i < 4; i++) ctx.fillRect(sunX - sunR, sunY + sunR * (0.18 + i * 0.2), sunR * 2, 2.5 + i * 1.8);
+  ctx.restore();
+
+  // far mesas, two parallax layers
+  const ph = S.dist * 0.012 + S.px * 0.6;
+  ridge(horizonY() + H * 0.055, H * 0.13, 0.0038, ph, "rgba(94,44,92,0.75)");
+  ridge(horizonY() + H * 0.10, H * 0.10, 0.0055, ph * 1.7 + 4, "rgba(70,32,74,0.9)");
+}
+function drawCloud(c) {
+  const p = project(c.x, c.y, c.z);
+  if (p.x < -260 || p.x > W + 260 || p.y < -120) return;
+  const w = 150 * c.s * p.s + 10, h = w * 0.30;
+  const warm = clamp(1 - c.z / 150, 0.25, 1);
+  ctx.fillStyle = `rgba(${Math.round(255 * warm)},${Math.round(150 * warm + 55)},${Math.round(140 * warm + 70)},${0.13 + 0.34 * p.s})`;
+  for (const [ox, oy, rr] of [[0, 0, 0.5], [-0.34, 0.10, 0.36], [0.34, 0.08, 0.4], [-0.12, -0.16, 0.34], [0.16, -0.14, 0.3]]) {
+    ctx.beginPath();
+    ctx.ellipse(p.x + ox * w, p.y + oy * h, rr * w, rr * h * 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = `rgba(255,225,190,${0.16 + 0.4 * p.s})`;
+  ctx.beginPath(); ctx.ellipse(p.x, p.y - h * 0.18, w * 0.36, h * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+}
+function drawCanyon() {
+  const hz = horizonY();
+  // canyon floor
+  const fg = ctx.createLinearGradient(0, hz, 0, H);
+  fg.addColorStop(0, "#8a4460"); fg.addColorStop(0.35, "#6e3350"); fg.addColorStop(1, "#3c1e3e");
+  ctx.fillStyle = fg; ctx.fillRect(0, hz, W, H - hz);
+
+  // scrolling strata bands on the floor (speed made visible)
+  for (let i = 0; i < 22; i++) {
+    const z = ((i * 8 - (S.dist % 8)) + 176) % 176;
+    const a = project(-1.9, 0, z), b = project(1.9, 0, z);
+    ctx.strokeStyle = `rgba(255,170,110,${0.05 + 0.20 * a.s})`;
+    ctx.lineWidth = 1 + 7 * a.s;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  // the river, winding toward the sun
+  ctx.lineCap = "round";
+  for (const [widthMul, style] of [[1, "rgba(255,190,110,0.38)"], [0.45, "rgba(255,232,180,0.6)"]]) {
+    ctx.strokeStyle = style; ctx.beginPath();
+    for (let z = 170; z >= -8; z -= 6) {
+      const rx = Math.sin((z + S.dist) * 0.045) * 0.55;
+      const p = project(rx, 0, Math.max(z, -8));
+      const wdt = (1.5 + 15 * p.s) * widthMul;
+      ctx.lineWidth = wdt;
+      if (z === 170) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+  // scrub, boulders and the odd cactus whipping past on the floor
+  for (let i = 0; i < 46; i++) {
+    const z = ((i * 13.7 - (S.dist % 13.7)) + 190) % 190;
+    const side = i % 2 === 0 ? -1 : 1;
+    const fx = side * (0.75 + ((i * 37) % 10) / 10 * 0.85);
+    const p = project(fx, 0, z);
+    if (p.x < -30 || p.x > W + 30 || p.y > H + 20) continue;
+    const s = p.s;
+    if (i % 5 === 0 && s > 0.18) { // cactus silhouette
+      ctx.strokeStyle = "rgba(38,54,44,0.92)"; ctx.lineCap = "round";
+      ctx.lineWidth = Math.max(2, 9 * s);
+      const ch = 64 * s;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - ch); ctx.stroke();
+      ctx.lineWidth = Math.max(1.6, 6 * s);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - ch * 0.55); ctx.lineTo(p.x - 15 * s, p.y - ch * 0.55);
+      ctx.lineTo(p.x - 15 * s, p.y - ch * 0.82);
+      ctx.moveTo(p.x, p.y - ch * 0.42); ctx.lineTo(p.x + 14 * s, p.y - ch * 0.42);
+      ctx.lineTo(p.x + 14 * s, p.y - ch * 0.68);
+      ctx.stroke();
+    } else { // boulder / scrub tuft
+      ctx.fillStyle = i % 3 === 0 ? "rgba(52,64,46,0.85)" : "rgba(74,40,58,0.9)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 4 + 26 * s, 2 + 9 * s, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // canyon walls, left and right, banded rock
+  for (const side of [-1, 1]) {
+    for (let band = 0; band < 5; band++) {
+      const yTop = 0.16 + band * 0.17, yBot = yTop + 0.17;
+      const shades = ["#7a3b57", "#8f4660", "#a34e5f", "#b95a5c", "#d06a55"];
+      ctx.fillStyle = shades[band];
+      ctx.beginPath();
+      let first = true;
+      for (let z = 170; z >= 0; z -= 10) {
+        const wob = Math.sin((z + S.dist) * 0.05 + band * 1.3 + side) * 0.10;
+        const p = project(side * (1.55 + band * 0.16 + wob), yTop, z);
+        if (first) { ctx.moveTo(p.x, p.y); first = false; } else ctx.lineTo(p.x, p.y);
+      }
+      for (let z = 0; z <= 170; z += 10) {
+        const wob = Math.sin((z + S.dist) * 0.05 + band * 1.3 + side) * 0.10;
+        const p = project(side * (1.55 + band * 0.16 + wob), yBot, z);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath(); ctx.fill();
+    }
+    // sunlit rim
+    ctx.strokeStyle = "rgba(255,205,140,0.65)"; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let z = 170; z >= 0; z -= 10) {
+      const wob = Math.sin((z + S.dist) * 0.05 + 4 * 1.3 + side) * 0.10;
+      const p = project(side * (1.55 + 4 * 0.16 + wob), 0.84, z);
+      if (z === 170) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+}
+function drawRock(r) {
+  const base = project(r.x, 0, r.z), top = project(r.x, r.h, r.z);
+  const w = r.w * W * 0.34 * base.s + 2;
+  if (base.x < -w * 2 || base.x > W + w * 2) return;
+  const g = ctx.createLinearGradient(base.x - w, 0, base.x + w, 0);
+  g.addColorStop(0, "#4a2444"); g.addColorStop(0.45, "#7c3a52"); g.addColorStop(0.75, "#b95a5c"); g.addColorStop(1, "#5e2c4a");
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(base.x - w, base.y);
+  ctx.lineTo(base.x - w * 0.55, lerp(base.y, top.y, 0.45));
+  ctx.lineTo(top.x - w * 0.16, top.y + (base.y - top.y) * 0.08);
+  ctx.lineTo(top.x + w * 0.10, top.y);
+  ctx.lineTo(base.x + w * 0.6, lerp(base.y, top.y, 0.5));
+  ctx.lineTo(base.x + w, base.y);
+  ctx.closePath(); ctx.fill();
+  // strata lines
+  ctx.strokeStyle = "rgba(255,190,130,0.35)"; ctx.lineWidth = Math.max(1, 3 * base.s);
+  for (let i = 1; i <= 3; i++) {
+    const yy = lerp(base.y, top.y, i / 4), ww = w * (1 - i * 0.18);
+    ctx.beginPath(); ctx.moveTo(base.x - ww, yy); ctx.lineTo(base.x + ww, yy - 3 * base.s); ctx.stroke();
+  }
+  // warning beacon on tall spires
+  if (r.h > 0.52) {
+    const blink = 0.4 + 0.6 * Math.abs(Math.sin(S.t * 3 + r.seed));
+    ctx.fillStyle = `rgba(255,80,70,${blink})`;
+    ctx.beginPath(); ctx.arc(top.x, top.y - 4, 2 + 4 * base.s, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function drawRing(r, isNext) {
+  const p = project(r.x, r.y, r.z);
+  const rad = r.r * H * 0.56 * p.s;
+  if (rad < 2 || p.x < -rad * 2 || p.x > W + rad * 2) return;
+  const hue = isNext ? 46 : 168;
+  const alpha = clamp(0.25 + p.s * 1.1, 0, 1);
+  // glow
+  ctx.save();
+  ctx.shadowColor = `hsla(${hue},100%,65%,0.9)`;
+  ctx.shadowBlur = (isNext ? 26 : 14) * p.s + 4;
+  ctx.strokeStyle = `hsla(${hue},100%,${r.flash > 0 ? 88 : 68}%,${alpha})`;
+  ctx.lineWidth = Math.max(1.6, rad * 0.10);
+  ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  // rotating dashes so the ring feels alive
+  ctx.strokeStyle = `hsla(${hue},100%,86%,${alpha})`;
+  ctx.lineWidth = Math.max(1.2, rad * 0.045);
+  ctx.setLineDash([rad * 0.32, rad * 0.20]);
+  ctx.lineDashOffset = -r.spin * rad;
+  ctx.beginPath(); ctx.arc(p.x, p.y, rad * 0.90, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  // four lanterns on the rim
+  for (let i = 0; i < 4; i++) {
+    const a = r.spin * 0.6 + i * Math.PI / 2;
+    const lx = p.x + Math.cos(a) * rad, ly = p.y + Math.sin(a) * rad;
+    ctx.fillStyle = `hsla(${hue},100%,80%,${alpha})`;
+    ctx.beginPath(); ctx.arc(lx, ly, Math.max(1.4, rad * 0.055), 0, Math.PI * 2); ctx.fill();
+  }
+  if (isNext && S.mode === "play") {
+    // guide chevrons toward the next ring
+    const pp = planeScreen();
+    const ang = Math.atan2(p.y - pp.y, p.x - pp.x);
+    const d = Math.hypot(p.x - pp.x, p.y - pp.y);
+    if (d > rad + 70) {
+      ctx.save(); ctx.translate(pp.x + Math.cos(ang) * 74, pp.y + Math.sin(ang) * 74);
+      ctx.rotate(ang); ctx.fillStyle = "rgba(255,217,102,0.85)";
+      ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, -8); ctx.lineTo(-3, 0); ctx.lineTo(-7, 8);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+  }
+}
+function drawPlane() {
+  const p = planeScreen();
+  const bob = Math.sin(S.t * 2.2) * 3;
+  const blinkOff = S.invuln > 0 && Math.floor(S.t * 14) % 2 === 0;
+  ctx.save();
+  ctx.translate(p.x, p.y + bob);
+  ctx.rotate(S.bank * 0.85);
+  ctx.scale(1, 1 - Math.abs(S.pitch) * 0.25);
+  if (blinkOff) ctx.globalAlpha = 0.35;
+  const u = Math.min(W, H) / 460; // plane unit
+  // soft shadow-glow under the fuselage
+  ctx.fillStyle = "rgba(30,10,40,0.35)";
+  ctx.beginPath(); ctx.ellipse(0, 26 * u, 86 * u, 13 * u, 0, 0, Math.PI * 2); ctx.fill();
+
+  // main wing (behind fuselage), warm cream with sunset tips
+  const wing = ctx.createLinearGradient(-120 * u, 0, 120 * u, 0);
+  wing.addColorStop(0, "#ff8a4c"); wing.addColorStop(0.22, "#f7e3c2");
+  wing.addColorStop(0.5, "#fff6e0"); wing.addColorStop(0.78, "#f7e3c2"); wing.addColorStop(1, "#ff8a4c");
+  ctx.fillStyle = wing;
+  ctx.beginPath();
+  ctx.moveTo(-122 * u, 16 * u); ctx.quadraticCurveTo(-70 * u, -2 * u, -16 * u, 2 * u);
+  ctx.lineTo(16 * u, 2 * u); ctx.quadraticCurveTo(70 * u, -2 * u, 122 * u, 16 * u);
+  ctx.quadraticCurveTo(70 * u, 22 * u, 14 * u, 16 * u); ctx.lineTo(-14 * u, 16 * u);
+  ctx.quadraticCurveTo(-70 * u, 22 * u, -122 * u, 16 * u);
+  ctx.closePath(); ctx.fill();
+  // wing stripes
+  ctx.strokeStyle = "rgba(184,58,94,0.75)"; ctx.lineWidth = 3.4 * u;
+  for (const sx of [-92, 92]) {
+    ctx.beginPath(); ctx.moveTo(sx * u, 8 * u); ctx.lineTo((sx + (sx < 0 ? 14 : -14)) * u, 17 * u); ctx.stroke();
+  }
+  // tailplane
+  ctx.fillStyle = "#f2d8b4";
+  ctx.beginPath();
+  ctx.moveTo(-44 * u, 40 * u); ctx.quadraticCurveTo(0, 30 * u, 44 * u, 40 * u);
+  ctx.quadraticCurveTo(0, 47 * u, -44 * u, 40 * u); ctx.closePath(); ctx.fill();
+  // vertical fin
+  ctx.fillStyle = "#ff8a4c";
+  ctx.beginPath();
+  ctx.moveTo(-3 * u, 44 * u); ctx.quadraticCurveTo(-2 * u, 12 * u, 5 * u, 4 * u);
+  ctx.quadraticCurveTo(10 * u, 22 * u, 7 * u, 44 * u); ctx.closePath(); ctx.fill();
+  // fuselage: teardrop seen from behind-above
+  const fus = ctx.createLinearGradient(-20 * u, 0, 20 * u, 0);
+  fus.addColorStop(0, "#c9a37e"); fus.addColorStop(0.35, "#fff3da");
+  fus.addColorStop(0.62, "#ffe9c9"); fus.addColorStop(1, "#b98a63");
+  ctx.fillStyle = fus;
+  ctx.beginPath();
+  ctx.moveTo(0, -34 * u);
+  ctx.bezierCurveTo(17 * u, -30 * u, 20 * u, -6 * u, 15 * u, 16 * u);
+  ctx.bezierCurveTo(11 * u, 34 * u, 5 * u, 46 * u, 0, 48 * u);
+  ctx.bezierCurveTo(-5 * u, 46 * u, -11 * u, 34 * u, -15 * u, 16 * u);
+  ctx.bezierCurveTo(-20 * u, -6 * u, -17 * u, -30 * u, 0, -34 * u);
+  ctx.closePath(); ctx.fill();
+  // canopy glass catching the sun
+  const can = ctx.createLinearGradient(0, -30 * u, 0, 2 * u);
+  can.addColorStop(0, "#ffe9a8"); can.addColorStop(0.45, "#7fd4e8"); can.addColorStop(1, "#2a5a7a");
+  ctx.fillStyle = can;
+  ctx.beginPath();
+  ctx.moveTo(0, -29 * u);
+  ctx.bezierCurveTo(10 * u, -26 * u, 12 * u, -12 * u, 9 * u, 0);
+  ctx.bezierCurveTo(5 * u, 6 * u, -5 * u, 6 * u, -9 * u, 0);
+  ctx.bezierCurveTo(-12 * u, -12 * u, -10 * u, -26 * u, 0, -29 * u);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.beginPath(); ctx.ellipse(-3.5 * u, -19 * u, 3 * u, 7 * u, 0.35, 0, Math.PI * 2); ctx.fill();
+  // spinner + prop blur at the nose
+  ctx.fillStyle = "rgba(255,240,210,0.20)";
+  ctx.beginPath(); ctx.ellipse(0, -36 * u, 34 * u, 6.5 * u, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#8a4a3a";
+  ctx.beginPath(); ctx.arc(0, -35 * u, 4.6 * u, 0, Math.PI * 2); ctx.fill();
+  // nav lights: red left, green right, strobing white tail
+  const strobe = (S.t % 1.1) < 0.07;
+  ctx.fillStyle = "#ff5040"; ctx.beginPath(); ctx.arc(-121 * u, 15 * u, 3.4 * u, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#40ff90"; ctx.beginPath(); ctx.arc(121 * u, 15 * u, 3.4 * u, 0, Math.PI * 2); ctx.fill();
+  if (strobe) { ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(0, 47 * u, 4 * u, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+
+  // contrail ribbon
+  if (S.trail.length > 2) {
+    ctx.lineCap = "round";
+    for (let i = 1; i < S.trail.length; i++) {
+      const a = S.trail[i - 1], b = S.trail[i];
+      ctx.strokeStyle = `rgba(255,225,200,${0.13 * (1 - b.age / 0.85)})`;
+      ctx.lineWidth = 1.5 + b.age * 7;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+  }
+}
+
+/* ---------- HUD ---------- */
+function panel(x, y, w, h) {
+  ctx.fillStyle = "rgba(22,12,44,0.55)";
+  ctx.strokeStyle = "rgba(255,205,150,0.35)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.fill(); ctx.stroke();
+}
+function drawHUD() {
+  if (S.mode === "title") return;
+  const speedKt = Math.round(64 + S.speed * 3.4);
+  const altFt = Math.round(380 + S.py * 2620);
+  const heading = ((Math.round(270 + S.px * 46 + S.vx * 14) % 360) + 360) % 360;
+
+  /* compass strip, top centre */
+  const cw = Math.min(420, W * 0.52), cx0 = W / 2 - cw / 2;
+  panel(cx0, 14, cw, 40);
+  ctx.save(); ctx.beginPath(); ctx.roundRect(cx0, 14, cw, 40, 12); ctx.clip();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const snap = Math.round(heading / 30) * 30;
+  for (let d = -60; d <= 60; d += 30) {
+    const hd = ((snap + d) % 360 + 360) % 360;
+    const x = W / 2 + (snap + d - heading) * (cw / 130);
+    const label = hd === 0 ? "N" : hd === 90 ? "E" : hd === 180 ? "S" : hd === 270 ? "W"
+      : String(Math.round(hd / 10)).padStart(2, "0");
+    ctx.fillStyle = (hd % 90 === 0) ? "#ffd166" : "rgba(255,233,201,0.75)";
+    ctx.font = (hd % 90 === 0 ? "800 15px" : "600 12px") + " system-ui,sans-serif";
+    ctx.fillText(label, x, 30);
+    ctx.fillRect(x - 0.75, 44, 1.5, 6);
+  }
+  ctx.restore();
+  ctx.fillStyle = "#ffd166";
+  ctx.beginPath(); ctx.moveTo(W / 2 - 7, 14); ctx.lineTo(W / 2 + 7, 14); ctx.lineTo(W / 2, 24); ctx.closePath(); ctx.fill();
+  ctx.font = "800 13px system-ui,sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(String(heading).padStart(3, "0") + "°", W / 2, 66);
+
+  /* score block, top left */
+  panel(14, 14, 172, 92);
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "rgba(255,220,176,0.85)"; ctx.font = "700 11px system-ui,sans-serif";
+  ctx.fillText("S C O R E", 28, 36);
+  ctx.fillStyle = "#ffe9a8"; ctx.font = "900 34px system-ui,sans-serif";
+  ctx.fillText(String(S.score), 27, 70);
+  ctx.fillStyle = S.combo >= 3 ? "#8ef2d8" : "rgba(255,233,201,0.8)";
+  ctx.font = "800 15px system-ui,sans-serif";
+  ctx.fillText("COMBO ×" + S.combo + "   LV " + S.level, 28, 94);
+
+  /* time + hull, top right */
+  panel(W - 186, 14, 172, 92);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "rgba(255,220,176,0.85)"; ctx.font = "700 11px system-ui,sans-serif";
+  ctx.fillText("L I G H T   L E F T", W - 28, 36);
+  const tl = Math.ceil(S.timeLeft);
+  ctx.fillStyle = tl <= 10 ? "#ff8a7a" : "#ffe9a8"; ctx.font = "900 34px system-ui,sans-serif";
+  ctx.fillText(tl + "s", W - 27, 70);
+  ctx.font = "17px system-ui,sans-serif"; ctx.textAlign = "right";
+  let hearts = "";
+  for (let i = 0; i < 3; i++) hearts += i < S.hull ? "♥ " : "♡ ";
+  ctx.fillStyle = "#ff9d8a"; ctx.fillText(hearts.trim(), W - 28, 94);
+  // time bar
+  ctx.fillStyle = "rgba(255,255,255,0.16)";
+  ctx.beginPath(); ctx.roundRect(W - 172, 98, 144, 4, 2); ctx.fill();
+  ctx.fillStyle = tl <= 10 ? "#ff8a7a" : "#ffd166";
+  ctx.beginPath(); ctx.roundRect(W - 172, 98, 144 * clamp(S.timeLeft / 75, 0, 1), 4, 2); ctx.fill();
+
+  /* instruments: speed tape left, altitude tape right */
+  drawTape(48, H * 0.34, H * 0.34, speedKt, 20, "KT", "SPEED");
+  drawTape(W - 48, H * 0.34, H * 0.34, altFt, 200, "FT", "ALT");
+
+  /* artificial horizon, bottom centre */
+  const hx = W / 2, hy = H - 64, hr = 40;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(hx, hy); ctx.rotate(S.bank * 0.85);
+  const off = (S.py - 0.52) * 34;
+  ctx.fillStyle = "#3a6ea8"; ctx.fillRect(-hr - 6, -hr - 6 + off, (hr + 6) * 2, hr + 6);
+  ctx.fillStyle = "#8a5a34"; ctx.fillRect(-hr - 6, off, (hr + 6) * 2, hr + 6);
+  ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-hr, off); ctx.lineTo(hr, off); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.4;
+  for (const d of [-18, -9, 9, 18]) {
+    ctx.beginPath(); ctx.moveTo(-13, off + d); ctx.lineTo(13, off + d); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = "rgba(255,205,150,0.6)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 3; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(hx - 26, hy); ctx.lineTo(hx - 9, hy); ctx.lineTo(hx - 9, hy + 6);
+  ctx.moveTo(hx + 26, hy); ctx.lineTo(hx + 9, hy); ctx.lineTo(hx + 9, hy + 6);
+  ctx.stroke();
+  ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(hx, hy, 2.6, 0, Math.PI * 2); ctx.fill();
+
+  /* low-time vignette pulse */
+  if (S.mode === "play" && S.timeLeft <= 10) {
+    const a = 0.10 + 0.08 * Math.sin(S.t * 6);
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.72);
+    vg.addColorStop(0, "rgba(255,60,40,0)"); vg.addColorStop(1, `rgba(255,60,40,${a})`);
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  }
+}
+function drawTape(x, y, h, value, stepV, unit, label) {
+  const w = 64, x0 = x - w / 2;
+  panel(x0, y, w, h);
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x0, y, w, h, 12); ctx.clip();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const pxPer = h / (stepV * 6);
+  const base = Math.round(value / stepV) * stepV;
+  for (let v = base - stepV * 4; v <= base + stepV * 4; v += stepV) {
+    if (v < 0) continue;
+    const yy = y + h / 2 - (v - value) * pxPer;
+    if (yy < y + 8 || yy > y + h - 8) continue;
+    ctx.fillStyle = "rgba(255,233,201,0.8)"; ctx.font = "700 12px system-ui,sans-serif";
+    ctx.fillText(String(v), x, yy);
+    ctx.fillRect(x0 + 5, yy - 0.75, 9, 1.5); ctx.fillRect(x0 + w - 14, yy - 0.75, 9, 1.5);
+  }
+  ctx.restore();
+  // centre readout
+  ctx.fillStyle = "rgba(255,179,92,0.92)";
+  ctx.beginPath(); ctx.roundRect(x0 + 4, y + h / 2 - 15, w - 8, 30, 8); ctx.fill();
+  ctx.fillStyle = "#3a1602"; ctx.font = "900 16px system-ui,sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(String(value), x, y + h / 2 + 1);
+  ctx.fillStyle = "rgba(255,220,176,0.9)"; ctx.font = "700 10px system-ui,sans-serif";
+  ctx.fillText(label + " · " + unit, x, y + h + 14);
+}
+
+/* ---------- frame ---------- */
+function draw() {
+  ctx.save();
+  if (S.shake > 0) ctx.translate((rng() - 0.5) * S.shake, (rng() - 0.5) * S.shake);
+  drawSky();
+  const sortedClouds = [...S.clouds].sort((a, b) => b.z - a.z);
+  for (const c of sortedClouds) if (c.z > 60) drawCloud(c);
+  drawCanyon();
+  // far-to-near: rocks and rings interleaved by depth
+  const items = [
+    ...S.rocks.map(r => ({ z: r.z, rock: r })),
+    ...S.ringsArr.map(r => ({ z: r.z, ring: r }))
+  ].sort((a, b) => b.z - a.z);
+  const nextRing = S.ringsArr.filter(r => !r.judged).sort((a, b) => a.z - b.z)[0];
+  for (const it of items) {
+    if (it.rock) drawRock(it.rock);
+    else drawRing(it.ring, it.ring === nextRing);
+  }
+  for (const c of sortedClouds) if (c.z <= 60) drawCloud(c);
+  drawPlane();
+  // particles
+  for (const p of S.particles) {
+    ctx.globalAlpha = clamp(1 - p.age / p.life, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // floaters
+  ctx.textAlign = "center"; ctx.font = "900 24px system-ui,sans-serif";
+  for (const f of S.floaters) {
+    ctx.globalAlpha = clamp(1 - f.age / 1.15, 0, 1);
+    ctx.fillStyle = f.color;
+    ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 6;
+    ctx.fillText(f.text, f.x, f.y);
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  drawHUD();
+}
+
+let lastTs = performance.now();
+function frame(ts) {
+  const dt = clamp((ts - lastTs) / 1000, 0, 0.05);
+  lastTs = ts;
+  if (S.mode !== "pause") step(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- screenshot staging + test probe ---------- */
+const shot = params.get("shot");
+if (shot === "play") {
+  startRun();
+  // stage a photogenic moment: rings ahead, combo lit, mid-bank
+  S.score = 1450; S.rings = 9; S.seen = 10; S.combo = 4; S.bestCombo = 4;
+  S.level = 2; S.timeLeft = 47; S.px = -0.18; S.py = 0.55; S.bank = 0.34;
+  S.ringsArr = [
+    { x: 0.10, y: 0.60, z: 24, r: 0.29, spin: 0.6, judged: false, flash: 0 },
+    { x: 0.48, y: 0.74, z: 44, r: 0.29, spin: 2.1, judged: false, flash: 0 },
+    { x: -0.28, y: 0.46, z: 64, r: 0.29, spin: 4.0, judged: false, flash: 0 },
+    { x: 0.20, y: 0.64, z: 86, r: 0.29, spin: 1.2, judged: false, flash: 0 }
+  ];
+  S.rocks = [
+    { x: -0.78, z: 30, h: 0.62, w: 0.14, judged: false, seed: 3 },
+    { x: 0.86, z: 52, h: 0.48, w: 0.12, judged: false, seed: 7 }
+  ];
+  S.spawnZ = 110;
+} else if (shot === "end") {
+  S.score = 3275; S.rings = 21; S.seen = 24; S.bestCombo = 9; S.combo = 0;
+  S.level = 4; S.timeLeft = 0;
+  S.px = 0.62; S.py = 0.30; S.bank = -0.22;
+  endRun("time");
+} else if (shot === "title") {
+  S.px = 0.58; S.py = 0.28; S.bank = 0.30;
+}
+window.__dusk = {
+  state: () => ({ mode: S.mode, score: S.score, rings: S.rings, seen: S.seen,
+    combo: S.combo, hull: S.hull, timeLeft: Math.round(S.timeLeft * 10) / 10,
+    level: S.level, px: S.px, py: S.py, ringsAhead: S.ringsArr.length }),
+  start: startRun,
+  // test hook: drop a ring right on the nose so scoring can be probed
+  ringOnNose: () => { S.ringsArr.unshift({ x: S.px, y: S.py, z: 0.4, r: 0.3, spin: 0, judged: false, flash: 0 }); },
+  rockOnNose: () => { S.rocks.unshift({ x: S.px, y: 0, z: 0.4, h: 0.95, w: 0.16, judged: false, seed: 1 }); }
+};
+</script>
+</body>
+</html>
